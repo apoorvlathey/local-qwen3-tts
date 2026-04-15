@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Model cache (downloaded from HuggingFace)
+.huggingface/
+
+# Generated / user data — keep the structure but not the content
+voices/*
+outputs/*
+!voices/.gitkeep
+!outputs/.gitkeep
+smoke_out.wav
+
+# Next.js
+web/node_modules/
+web/.next/
+web/out/
+web/.turbo/
+web/next-env.d.ts
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
