@@ -3,7 +3,7 @@
 Two ways to point at a reference voice:
 
 1. Use a voice from the UI's library (voices/<slug>/):
-    python clone.py --voice apoorv --text "What I want said." --out out.wav
+    python clone.py --voice my-voice --text "What I want said." --out out.wav
 
 2. Supply ad-hoc audio + transcript:
     python clone.py \

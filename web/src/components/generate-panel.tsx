@@ -142,7 +142,7 @@ export function GeneratePanel({ voice }: Props) {
             </Field>
             <div className="flex items-center gap-3">
               <span className="text-xs text-[var(--text-dim)]">
-                ~7× realtime on M3 Pro · press ⌘↵ to generate
+                ~7× realtime on Apple Silicon · press ⌘↵ to generate
               </span>
               <Button
                 size="lg"

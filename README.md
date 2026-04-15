@@ -2,7 +2,7 @@
 
 Runs `Qwen/Qwen3-TTS-12Hz-0.6B-Base` on Mac MPS with a Next.js UI for
 recording, managing, and cloning character voices — all fully on-device.
-Verified on M3 Pro / 18 GB RAM.
+Verified on Apple Silicon.
 
 ## Architecture
 
@@ -137,11 +137,11 @@ qwen3-tts/
 
 ## Performance notes
 
-- The 0.6B Base model fits comfortably in 18 GB unified memory.
+- The 0.6B Base model fits comfortably in modest unified memory (16 GB+).
 - `attn_implementation="sdpa"` — flash-attention-2 is CUDA-only.
 - `bfloat16` on MPS in torch ≥ 2.1 for memory savings.
-- Typical generation: **~7× realtime** on M3 Pro (5 s clip ≈ 35 s to render).
-- First model load after reboot: ~17 s. Subsequent loads from cache: ~13 s.
+- Typical generation: **~7× realtime** on Apple Silicon (5 s clip ≈ 35 s to render).
+- First model load after a fresh download: ~17 s. Warm cache loads: ~5 s.
 - If MPS hits an unsupported op after a torch upgrade, fall back with
   `QWEN3_TTS_MODEL=... python server.py` after editing `pick_device()` to
   force CPU, or pass `--device cpu` to the CLI.

@@ -1,8 +1,9 @@
 """FastAPI sidecar that holds the Qwen3-TTS model in memory.
 
 The Next.js frontend in `web/` proxies to this server. The model is loaded
-once on startup (~13 s on M3 Pro) and reused for every request. A single
-asyncio lock serializes generation since the model is not thread-safe.
+once on startup (~5 s from a warm cache on Apple Silicon) and reused for
+every request. A single asyncio lock serializes generation since the model
+is not thread-safe.
 
 Run:
     source .venv/bin/activate
@@ -141,7 +142,7 @@ app = FastAPI(title="Qwen3-TTS local server", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=["http://localhost:3939", "http://127.0.0.1:3939"],
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
