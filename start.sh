@@ -17,6 +17,10 @@ if [[ ! -d "web/node_modules" ]]; then
   exit 1
 fi
 
+# Fully-offline posture: no telemetry, no external pings once the model is
+# cached. server.py / clone.py set HF_HUB_OFFLINE themselves on cache hit.
+export NEXT_TELEMETRY_DISABLED=1
+
 # shellcheck disable=SC1091
 source .venv/bin/activate
 

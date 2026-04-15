@@ -19,17 +19,46 @@ language defaults to the one stored with the voice.
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
 
-import soundfile as sf
-import torch
-from qwen_tts import Qwen3TTSModel
-
 MODEL_ID = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
 ROOT = Path(__file__).resolve().parent
 VOICES_DIR = ROOT / "voices"
+
+
+def _hf_cache_dir_for(model_id: str) -> Path:
+    hf_home = os.environ.get("HF_HOME")
+    base = Path(hf_home) if hf_home else Path.home() / ".cache" / "huggingface"
+    return base / "hub" / f"models--{model_id.replace('/', '--')}"
+
+
+def _is_model_cached(model_id: str) -> bool:
+    d = _hf_cache_dir_for(model_id)
+    if not d.is_dir():
+        return False
+    snapshots = d / "snapshots"
+    if not snapshots.is_dir():
+        return False
+    return any(p.is_dir() and any(p.iterdir()) for p in snapshots.iterdir())
+
+
+# Must be set BEFORE importing transformers / qwen_tts. When the model is
+# already cached, force-offline both libraries so nothing touches the network.
+if _is_model_cached(MODEL_ID):
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
+import soundfile as sf  # noqa: E402
+import torch  # noqa: E402
+from huggingface_hub import snapshot_download  # noqa: E402
+from qwen_tts import Qwen3TTSModel  # noqa: E402
+
+# Resolve the model id to a local directory so transformers short-circuits
+# its `is_base_mistral` hub probe (which otherwise fails under HF_HUB_OFFLINE).
+MODEL_LOCAL_PATH = snapshot_download(MODEL_ID)
 
 
 def pick_device() -> str:
@@ -45,7 +74,7 @@ def load_model(device: str) -> Qwen3TTSModel:
     print(f"Loading {MODEL_ID} on {device} ({dtype})...")
     t0 = time.time()
     model = Qwen3TTSModel.from_pretrained(
-        MODEL_ID,
+        MODEL_LOCAL_PATH,
         device_map=device,
         dtype=dtype,
         attn_implementation="sdpa",

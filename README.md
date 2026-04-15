@@ -19,9 +19,18 @@ Verified on M3 Pro / 18 GB RAM.
    outputs/{timestamp-id}.wav + .json
 ```
 
-The Python FastAPI sidecar loads the model once (~13 s) and stays resident. An
-asyncio lock serialises generations. Next.js owns the filesystem and proxies
-generation requests through. The CLI (`clone.py`) is an independent fallback.
+The Python FastAPI sidecar loads the model once (~5 s from cache) and stays
+resident. An asyncio lock serialises generations. Next.js owns the filesystem
+and proxies generation requests through. The CLI (`clone.py`) is an
+independent fallback.
+
+**Fully offline after first run.** Both `server.py` and `clone.py` detect
+the model cache at startup, flip on `HF_HUB_OFFLINE=1` + `TRANSFORMERS_OFFLINE=1`,
+and resolve the model id to a local snapshot path so `transformers` never
+probes HuggingFace Hub. The Next.js UI uses system fonts (no Google Fonts)
+and `start.sh` sets `NEXT_TELEMETRY_DISABLED=1`. Once the model is cached
+and `pnpm install` has run, you can unplug your wifi and every feature
+still works.
 
 ## First-time setup
 
@@ -153,3 +162,22 @@ qwen3-tts/
 - **Voice sounds off** — hover the card and hit the ✎ pencil to re-record
   with a cleaner take. Longer samples (10 s often beats 5 s) and quieter
   rooms help. The 1.7 B variant has noticeably better prosody.
+
+## Running fully offline
+
+After the very first run (which needs internet to download the model and
+build the Next.js font cache), the app is 100 % offline:
+
+| Source | How it's handled |
+|---|---|
+| Model weights | `snapshot_download` from HuggingFace on first run, cached under `~/.cache/huggingface/hub`. Subsequent runs detect the cache and set `HF_HUB_OFFLINE=1` before importing transformers. |
+| `transformers` → HF Hub metadata | `server.py` / `clone.py` resolve `MODEL_ID` to the local snapshot path, so `from_pretrained` receives a directory and short-circuits the Hub probe entirely. |
+| Google Fonts | Replaced with a system font stack (`-apple-system`, `SF Pro Text`, `ui-monospace`, …). No `next/font/google` in the codebase. |
+| Next.js telemetry | `start.sh` exports `NEXT_TELEMETRY_DISABLED=1`. |
+
+On startup, watch for the `HF_HUB_OFFLINE=1 — model cache hit ... running fully offline` log line. If it says `model not yet cached — first run will download`, let it download once, then restart — after that it's offline.
+
+Verify for yourself:
+- **`curl http://localhost:8765/health`** — should return quickly with `load_seconds ≈ 5` on a warm cache
+- **`grep -i google /tmp/page.html`** (after `curl http://localhost:3939 > /tmp/page.html`) — should return nothing
+- **Airplane mode** — flip it on, run `./start.sh`, and the whole app should work identically

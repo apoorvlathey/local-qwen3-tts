@@ -12,13 +12,41 @@ Run:
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
+MODEL_ID = os.environ.get("QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-Base")
+
+
+def _hf_cache_dir_for(model_id: str) -> Path:
+    hf_home = os.environ.get("HF_HOME")
+    base = Path(hf_home) if hf_home else Path.home() / ".cache" / "huggingface"
+    return base / "hub" / f"models--{model_id.replace('/', '--')}"
+
+
+def _is_model_cached(model_id: str) -> bool:
+    d = _hf_cache_dir_for(model_id)
+    if not d.is_dir():
+        return False
+    snapshots = d / "snapshots"
+    if not snapshots.is_dir():
+        return False
+    return any(p.is_dir() and any(p.iterdir()) for p in snapshots.iterdir())
+
+
+# Must be set BEFORE importing transformers / qwen_tts. When the model is
+# already on disk we force-offline both libraries so nothing pings HuggingFace
+# Hub — not even a metadata check. First run (no cache yet) still downloads.
+_MODEL_CACHED = _is_model_cached(MODEL_ID)
+if _MODEL_CACHED:
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 import asyncio
 import io
 import logging
-import os
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -28,6 +56,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from huggingface_hub import snapshot_download
 from pydantic import BaseModel, Field
 from qwen_tts import Qwen3TTSModel
 
@@ -35,7 +64,17 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 log = logging.getLogger("qwen3-tts-server")
 
 ROOT = Path(__file__).resolve().parent
-MODEL_ID = os.environ.get("QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-Base")
+
+# Resolve the model id to an actual directory on disk. Passing a local path
+# (instead of the "org/name" id) makes transformers short-circuit its
+# `is_base_mistral` hub probe, which otherwise fails under HF_HUB_OFFLINE=1.
+# snapshot_download respects offline mode when the cache already exists.
+MODEL_LOCAL_PATH = snapshot_download(MODEL_ID)
+
+if _MODEL_CACHED:
+    log.info("HF_HUB_OFFLINE=1 — model cache hit at %s, running fully offline", MODEL_LOCAL_PATH)
+else:
+    log.info("model downloaded to %s", MODEL_LOCAL_PATH)
 
 
 class GenerateRequest(BaseModel):
@@ -77,7 +116,7 @@ def load_model() -> None:
     log.info("Loading %s on %s (%s)", MODEL_ID, device, dtype)
     t0 = time.time()
     model = Qwen3TTSModel.from_pretrained(
-        MODEL_ID,
+        MODEL_LOCAL_PATH,
         device_map=device,
         dtype=dtype,
         attn_implementation="sdpa",
