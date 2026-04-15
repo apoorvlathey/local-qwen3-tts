@@ -147,6 +147,7 @@ export async function createVoice(input: CreateVoiceInput): Promise<Voice> {
 
 export type UpdateVoiceRecordingInput = {
   id: string;
+  name?: string;
   transcript: string;
   refWavBytes: Buffer;
   refSeconds: number;
@@ -154,22 +155,30 @@ export type UpdateVoiceRecordingInput = {
   scriptId?: string;
 };
 
-export async function updateVoiceRecording(input: UpdateVoiceRecordingInput): Promise<Voice> {
-  assertValidId(input.id);
-
-  let existing: VoiceMeta;
+async function readExistingMeta(id: string): Promise<VoiceMeta> {
   try {
-    const raw = await fs.readFile(voiceMetaPath(input.id), "utf8");
-    existing = JSON.parse(raw) as VoiceMeta;
+    const raw = await fs.readFile(voiceMetaPath(id), "utf8");
+    return JSON.parse(raw) as VoiceMeta;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new VoiceNotFoundError(input.id);
+      throw new VoiceNotFoundError(id);
     }
     throw err;
   }
+}
+
+function cleanName(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim().slice(0, 80);
+  return trimmed || fallback;
+}
+
+export async function updateVoiceRecording(input: UpdateVoiceRecordingInput): Promise<Voice> {
+  assertValidId(input.id);
+  const existing = await readExistingMeta(input.id);
 
   const next: VoiceMeta = {
     ...existing,
+    name: cleanName(input.name, existing.name),
     language: input.language?.trim() || existing.language,
     updatedAt: new Date().toISOString(),
     refSeconds: Math.round(input.refSeconds * 10) / 10,
@@ -181,6 +190,27 @@ export async function updateVoiceRecording(input: UpdateVoiceRecordingInput): Pr
   await fs.writeFile(voiceMetaPath(input.id), JSON.stringify(next, null, 2) + "\n", "utf8");
 
   return { ...next, transcript: input.transcript.trim() };
+}
+
+export type UpdateVoiceMetaInput = {
+  id: string;
+  name?: string;
+  language?: string;
+};
+
+export async function updateVoiceMeta(input: UpdateVoiceMetaInput): Promise<VoiceMeta> {
+  assertValidId(input.id);
+  const existing = await readExistingMeta(input.id);
+
+  const next: VoiceMeta = {
+    ...existing,
+    name: cleanName(input.name, existing.name),
+    language: input.language?.trim() || existing.language,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await fs.writeFile(voiceMetaPath(input.id), JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
 }
 
 export function isVoiceNotFound(err: unknown): err is VoiceNotFoundError {

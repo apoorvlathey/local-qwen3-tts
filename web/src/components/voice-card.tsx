@@ -71,8 +71,8 @@ export function VoiceCard({ voice, selected, onSelect, onEdit, onDelete }: Props
               onEdit();
             }}
             className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-            aria-label="Re-record"
-            title="Re-record this voice"
+            aria-label="Edit"
+            title="Edit this voice"
           >
             ✎
           </button>

@@ -6,6 +6,7 @@ import {
   getVoice,
   isInvalidId,
   isVoiceNotFound,
+  updateVoiceMeta,
   updateVoiceRecording,
 } from "@/lib/voices";
 
@@ -33,14 +34,30 @@ export async function PATCH(
   const { id } = await params;
 
   const form = await request.formData();
-  const transcript = String(form.get("transcript") ?? "").trim();
-  const language = String(form.get("language") ?? "") || undefined;
-  const scriptId = String(form.get("scriptId") ?? "") || undefined;
-  const refSecondsRaw = Number(form.get("refSeconds") ?? 0);
+  const name = form.has("name") ? String(form.get("name") ?? "").trim() : undefined;
+  const language = form.has("language") ? String(form.get("language") ?? "").trim() || undefined : undefined;
   const ref = form.get("ref");
 
+  // Meta-only update (e.g. renaming without re-recording).
+  if (!(ref instanceof File)) {
+    if (name !== undefined && !name) {
+      return Response.json({ error: "name cannot be empty" }, { status: 400 });
+    }
+    try {
+      const voice = await updateVoiceMeta({ id, name, language });
+      return Response.json({ voice });
+    } catch (err) {
+      if (isInvalidId(err)) return Response.json({ error: err.message }, { status: 400 });
+      if (isVoiceNotFound(err)) return Response.json({ error: "voice not found" }, { status: 404 });
+      throw err;
+    }
+  }
+
+  const transcript = String(form.get("transcript") ?? "").trim();
+  const scriptId = String(form.get("scriptId") ?? "") || undefined;
+  const refSecondsRaw = Number(form.get("refSeconds") ?? 0);
+
   if (!transcript) return Response.json({ error: "transcript is required" }, { status: 400 });
-  if (!(ref instanceof File)) return Response.json({ error: "ref wav is required" }, { status: 400 });
 
   const rawBytes = Buffer.from(await ref.arrayBuffer());
   if (rawBytes.length < 1000) {
@@ -60,6 +77,7 @@ export async function PATCH(
   try {
     const voice = await updateVoiceRecording({
       id,
+      name,
       transcript,
       refWavBytes,
       refSeconds: Number.isFinite(refSecondsRaw) ? refSecondsRaw : 0,

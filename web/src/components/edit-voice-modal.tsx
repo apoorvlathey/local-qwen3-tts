@@ -6,7 +6,7 @@ import type { RecordingScript } from "@/lib/scripts";
 import type { VoiceMeta } from "@/lib/voices";
 
 import { Recorder, type RecorderValue } from "./recorder";
-import { Button, Field, Modal, Textarea } from "./ui";
+import { Button, Field, Input, Modal, Textarea } from "./ui";
 
 const LANGUAGES = [
   "English",
@@ -34,6 +34,7 @@ export function EditVoiceModal({ voice, open, onClose, onUpdated }: Props) {
   const [scripts, setScripts] = useState<RecordingScript[]>([]);
   const [selection, setSelection] = useState<ScriptSelection | null>(null);
   const [freeText, setFreeText] = useState("");
+  const [name, setName] = useState("");
   const [language, setLanguage] = useState("English");
   const [recording, setRecording] = useState<RecorderValue | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -46,6 +47,7 @@ export function EditVoiceModal({ voice, open, onClose, onUpdated }: Props) {
     setRecording(null);
     setSubmitting(false);
     setError(null);
+    setName(voice.name);
     setLanguage(voice.language || "English");
 
     // Load the current transcript so we can show it and default the free-form
@@ -90,23 +92,35 @@ export function EditVoiceModal({ voice, open, onClose, onUpdated }: Props) {
     return selection.kind === "builtin" ? selection.script.text : freeText.trim();
   }, [selection, freeText]);
 
+  const trimmedName = name.trim();
+  const nameChanged = !!voice && trimmedName.length > 0 && trimmedName !== voice.name;
+
   const canSave = useMemo(() => {
-    if (!recording || !transcript || submitting) return false;
-    if (selection?.kind === "free" && transcript.length < 20) return false;
-    return true;
-  }, [recording, transcript, submitting, selection]);
+    if (submitting) return false;
+    if (trimmedName.length === 0) return false;
+    if (recording) {
+      if (!transcript) return false;
+      if (selection?.kind === "free" && transcript.length < 20) return false;
+      return true;
+    }
+    return nameChanged;
+  }, [recording, transcript, submitting, selection, trimmedName, nameChanged]);
 
   const save = async () => {
-    if (!voice || !recording || !transcript) return;
+    if (!voice || !canSave) return;
     setSubmitting(true);
     setError(null);
     try {
       const form = new FormData();
-      form.append("transcript", transcript);
+      if (nameChanged) form.append("name", trimmedName);
       form.append("language", language);
-      form.append("refSeconds", String(recording.durationSeconds));
-      if (selection?.kind === "builtin") form.append("scriptId", selection.script.id);
-      form.append("ref", recording.blob, "ref.webm");
+      if (recording) {
+        if (!transcript) throw new Error("transcript is required");
+        form.append("transcript", transcript);
+        form.append("refSeconds", String(recording.durationSeconds));
+        if (selection?.kind === "builtin") form.append("scriptId", selection.script.id);
+        form.append("ref", recording.blob, "ref.webm");
+      }
 
       const res = await fetch(`/api/voices/${voice.id}`, { method: "PATCH", body: form });
       if (!res.ok) {
@@ -131,8 +145,8 @@ export function EditVoiceModal({ voice, open, onClose, onUpdated }: Props) {
     <Modal
       open={open}
       onClose={submitting ? () => {} : onClose}
-      title={`Re-record ${voice.name}`}
-      subtitle="Replace the reference recording. Name, emoji, and color stay the same."
+      title={`Edit ${voice.name}`}
+      subtitle="Rename the character, or record a new reference sample."
       widthClass="max-w-3xl"
       footer={
         <>
@@ -140,7 +154,7 @@ export function EditVoiceModal({ voice, open, onClose, onUpdated }: Props) {
             Cancel
           </Button>
           <Button disabled={!canSave} onClick={save}>
-            {submitting ? "Saving…" : "Save new recording"}
+            {submitting ? "Saving…" : recording ? "Save new recording" : "Save"}
           </Button>
         </>
       }
@@ -166,6 +180,15 @@ export function EditVoiceModal({ voice, open, onClose, onUpdated }: Props) {
             className="h-8"
           />
         </div>
+
+        <Field label="Character name">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Narrator Nora"
+            maxLength={40}
+          />
+        </Field>
 
         <Field label="Language">
           <select
